@@ -3,6 +3,7 @@
   "appId": "1:190484230389:web:30917df785a9fb2dbbd5bc",
   "apiKey": "AIzaSyDEhHuOzwK10hxkSEaD3_OIYeC33CbSeYk",
   "authDomain": "avian-anvil-dn50x.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-pureflowcommerce-a06f588f-0180-4286-bbf8-2a3f70619d12",
   "storageBucket": "avian-anvil-dn50x.firebasestorage.app",
   "messagingSenderId": "190484230389",
   "measurementId": "",

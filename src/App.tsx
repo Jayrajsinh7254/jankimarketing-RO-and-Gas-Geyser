@@ -38,14 +38,53 @@ const STORAGE_KEYS = {
 interface CatalogStockRecord {
   productId: string;
   sku: string;
+  brand?: string | null;
+  modelNumber?: string | null;
+  badgeLabel?: string | null;
   name: string;
   category: string;
   subCategory?: string | null;
   artwork?: string | null;
   imageUrl?: string | null;
+  galleryUrls?: string[] | null;
   warranty?: string | null;
+  warrantyMonths?: number | null;
+  componentWarranty?: string | null;
   certification?: string | null;
   hsnCode?: string | null;
+  gstRatePct?: number | null;
+  installationFeeInr?: number | null;
+  amcAnnualFeeInr?: number | null;
+  emiStartsInr?: number | null;
+  mountingType?: string | null;
+  bodyMaterial?: string | null;
+  colorFinish?: string | null;
+  dimensionsMm?: string | null;
+  weightKg?: string | null;
+  voltageRange?: string | null;
+  powerWatts?: number | null;
+  countryOfOrigin?: string | null;
+  purificationTech?: string | null;
+  purificationStages?: number | null;
+  storageCapacityL?: string | null;
+  flowRateLabel?: string | null;
+  maxInputTdsPpm?: number | null;
+  suitableWaterSources?: string | null;
+  waterRecoveryPct?: number | null;
+  gasType?: string | null;
+  heatExchangerMaterial?: string | null;
+  ignitionType?: string | null;
+  maxWaterPressureBar?: string | null;
+  safetyFeatures?: string[] | null;
+  dispensingTaps?: string | null;
+  loadingType?: string | null;
+  coolingType?: string | null;
+  coolingCapacityLph?: string | null;
+  heatingCapacityLph?: string | null;
+  cabinetType?: string | null;
+  childLock?: boolean | null;
+  inTheBox?: string[] | null;
+  highlights?: string[] | null;
   shortDesc?: string | null;
   specsJson?: {
     technologies?: string[];
@@ -57,6 +96,8 @@ interface CatalogStockRecord {
   mrp: number;
   stockCount: number;
   inStock: boolean;
+  isFeatured?: boolean;
+  isBestseller?: boolean;
 }
 
 const VALID_ARTWORKS: ArtworkKind[] = [
@@ -98,41 +139,82 @@ function hydrateCustomProduct(row: CatalogStockRecord): PurifierProduct {
   return {
     id: row.productId,
     sku: row.sku,
+    brand: row.brand || 'Janki Marketing',
+    modelNumber: row.modelNumber || row.sku,
+    badgeLabel: row.badgeLabel || undefined,
     name: row.name,
     category,
     subCategory: row.subCategory || category,
     artwork,
     imageUrl: row.imageUrl || '/src/assets/images/product_apex_ro_1794817506785.jpg',
+    galleryUrls:
+      Array.isArray(row.galleryUrls) && row.galleryUrls.length > 0
+        ? row.galleryUrls
+        : row.imageUrl
+          ? [row.imageUrl]
+          : undefined,
     warranty: row.warranty || '1 Yr On-Site Warranty',
+    warrantyMonths: row.warrantyMonths ?? 12,
+    componentWarranty: row.componentWarranty || undefined,
     certification: row.certification || 'ISO 9001 Certified',
     hsnCode: row.hsnCode || (category === 'Gas Geyser' ? '8419' : category === 'Dispenser' ? '8418' : '8421'),
+    gstRatePct: row.gstRatePct ?? 18,
+    installationFeeInr: row.installationFeeInr ?? 0,
+    amcAnnualFeeInr: row.amcAnnualFeeInr ?? (category === 'Gas Geyser' ? 650 : 1999),
+    emiStartsInr: row.emiStartsInr ?? undefined,
+    countryOfOrigin: row.countryOfOrigin || 'India',
+    mountingType: row.mountingType || undefined,
+    bodyMaterial: row.bodyMaterial || undefined,
+    colorFinish: row.colorFinish || undefined,
+    weightKg: row.weightKg || undefined,
+    voltageRange: row.voltageRange || undefined,
+    purificationTech: row.purificationTech || undefined,
+    suitableWaterSources: row.suitableWaterSources || undefined,
+    gasType: row.gasType || undefined,
+    heatExchangerMaterial: row.heatExchangerMaterial || undefined,
+    ignitionType: row.ignitionType || undefined,
+    maxWaterPressureBar: row.maxWaterPressureBar || undefined,
+    safetyFeatures: Array.isArray(row.safetyFeatures) ? row.safetyFeatures : undefined,
+    dispensingTaps: row.dispensingTaps || undefined,
+    loadingType: row.loadingType || undefined,
+    coolingType: row.coolingType || undefined,
+    coolingCapacityLph: row.coolingCapacityLph || undefined,
+    heatingCapacityLph: row.heatingCapacityLph || undefined,
+    cabinetType: row.cabinetType || undefined,
+    childLock: typeof row.childLock === 'boolean' ? row.childLock : undefined,
+    inTheBox: Array.isArray(row.inTheBox) ? row.inTheBox : undefined,
     technologies: techs,
     purityStat: row.specsJson?.purityStat || 'Showroom Verified Performance',
     tdsReductionPct: category === 'RO Purifier' ? 92 : 0,
-    maxInputTds: category === 'RO Purifier' ? 1800 : 1200,
+    maxInputTds: row.maxInputTdsPpm ?? (category === 'RO Purifier' ? 1800 : 1200),
     phRange: category === 'Gas Geyser' ? '35°C – 65°C' : category === 'Dispenser' ? '8°C Cold · 90°C Hot' : '7.2 – 7.8 pH',
     flowRateLph: 15,
-    flowLabel: row.specsJson?.flowLabel || (category === 'Gas Geyser' ? '6 L/min' : '15 L/hr'),
-    recoveryRatePct: category === 'Gas Geyser' ? 85 : 60,
-    stagesCount: category === 'RO Purifier' ? 7 : 4,
+    flowLabel: row.flowRateLabel || row.specsJson?.flowLabel || (category === 'Gas Geyser' ? '6 L/min' : '15 L/hr'),
+    recoveryRatePct: row.waterRecoveryPct ?? (category === 'Gas Geyser' ? 85 : 60),
+    stagesCount: row.purificationStages ?? (category === 'RO Purifier' ? 7 : 4),
     tankCapacityL: row.specsJson?.tankCapacityL ?? (category === 'Gas Geyser' ? 0 : 10),
-    tankMaterial: 'Food-Grade SS304 / ABS',
-    powerWatts: category === 'Gas Geyser' ? 0 : 48,
-    annualFilterCost: category === 'Gas Geyser' ? 650 : 1999,
-    dimensionsMm: '380 × 270 × 510 mm',
+    tankMaterial: row.bodyMaterial || 'Food-Grade SS304 / ABS',
+    powerWatts: row.powerWatts ?? (category === 'Gas Geyser' ? 0 : 48),
+    annualFilterCost: row.amcAnnualFeeInr ?? (category === 'Gas Geyser' ? 650 : 1999),
+    dimensionsMm: row.dimensionsMm || '380 × 270 × 510 mm',
     price: row.price,
     mrp: Math.max(row.price, row.mrp),
     stockCount: row.stockCount,
     inStock: row.inStock,
+    isFeatured: row.isFeatured,
+    isBestseller: row.isBestseller,
     isCustom: true,
     shortDesc:
       row.shortDesc ||
       `${row.name} supplied, installed, and serviced by Janki Marketing, Maninagar, Ahmedabad.`,
-    highlights: [
-      'Supplied with Janki Marketing GST invoice & local Maninagar showroom warranty',
-      'Complimentary same-day Ahmedabad installation & water/pressure calibration',
-      '100% genuine OEM spares and optional annual maintenance contract (AMC)',
-    ],
+    highlights:
+      Array.isArray(row.highlights) && row.highlights.length > 0
+        ? row.highlights
+        : [
+            'Supplied with Janki Marketing GST invoice & local Maninagar showroom warranty',
+            'Complimentary same-day Ahmedabad installation & water/pressure calibration',
+            '100% genuine OEM spares and optional annual maintenance contract (AMC)',
+          ],
     features: {
       copperInfusion: category === 'RO Purifier' || category === 'Gas Geyser',
       zeroWaterWastage: false,
@@ -602,13 +684,57 @@ function PureFlowStorefront() {
     for (const staticProd of PURIFIER_PRODUCTS) {
       const dbRow = dbById.get(staticProd.id);
       if (dbRow) {
+        const mergedCover = dbRow.imageUrl || staticProd.imageUrl;
+        const mergedGallery =
+          Array.isArray(dbRow.galleryUrls) && dbRow.galleryUrls.length > 0
+            ? dbRow.galleryUrls
+            : [mergedCover];
         ordered.push({
           ...staticProd,
           name: dbRow.name || staticProd.name,
+          imageUrl: mergedCover,
+          galleryUrls: mergedGallery,
+          brand: dbRow.brand || staticProd.brand,
+          modelNumber: dbRow.modelNumber || staticProd.modelNumber,
+          badgeLabel: dbRow.badgeLabel || staticProd.badgeLabel,
+          warranty: dbRow.warranty || staticProd.warranty,
+          warrantyMonths: dbRow.warrantyMonths ?? staticProd.warrantyMonths,
+          componentWarranty: dbRow.componentWarranty || staticProd.componentWarranty,
+          hsnCode: dbRow.hsnCode || staticProd.hsnCode,
+          gstRatePct: dbRow.gstRatePct ?? staticProd.gstRatePct,
+          installationFeeInr: dbRow.installationFeeInr ?? staticProd.installationFeeInr,
+          amcAnnualFeeInr: dbRow.amcAnnualFeeInr ?? staticProd.amcAnnualFeeInr,
+          emiStartsInr: dbRow.emiStartsInr ?? staticProd.emiStartsInr,
+          countryOfOrigin: dbRow.countryOfOrigin || staticProd.countryOfOrigin,
+          mountingType: dbRow.mountingType || staticProd.mountingType,
+          bodyMaterial: dbRow.bodyMaterial || staticProd.bodyMaterial,
+          colorFinish: dbRow.colorFinish || staticProd.colorFinish,
+          dimensionsMm: dbRow.dimensionsMm || staticProd.dimensionsMm,
+          weightKg: dbRow.weightKg || staticProd.weightKg,
+          voltageRange: dbRow.voltageRange || staticProd.voltageRange,
+          powerWatts: dbRow.powerWatts ?? staticProd.powerWatts,
+          purificationTech: dbRow.purificationTech || staticProd.purificationTech,
+          suitableWaterSources: dbRow.suitableWaterSources || staticProd.suitableWaterSources,
+          maxInputTds: dbRow.maxInputTdsPpm ?? staticProd.maxInputTds,
+          gasType: dbRow.gasType || staticProd.gasType,
+          heatExchangerMaterial: dbRow.heatExchangerMaterial || staticProd.heatExchangerMaterial,
+          ignitionType: dbRow.ignitionType || staticProd.ignitionType,
+          maxWaterPressureBar: dbRow.maxWaterPressureBar || staticProd.maxWaterPressureBar,
+          safetyFeatures: Array.isArray(dbRow.safetyFeatures) && dbRow.safetyFeatures.length > 0 ? dbRow.safetyFeatures : staticProd.safetyFeatures,
+          dispensingTaps: dbRow.dispensingTaps || staticProd.dispensingTaps,
+          loadingType: dbRow.loadingType || staticProd.loadingType,
+          coolingType: dbRow.coolingType || staticProd.coolingType,
+          coolingCapacityLph: dbRow.coolingCapacityLph || staticProd.coolingCapacityLph,
+          heatingCapacityLph: dbRow.heatingCapacityLph || staticProd.heatingCapacityLph,
+          cabinetType: dbRow.cabinetType || staticProd.cabinetType,
+          childLock: typeof dbRow.childLock === 'boolean' ? dbRow.childLock : staticProd.childLock,
+          inTheBox: Array.isArray(dbRow.inTheBox) && dbRow.inTheBox.length > 0 ? dbRow.inTheBox : staticProd.inTheBox,
           price: dbRow.price,
           mrp: dbRow.mrp,
           stockCount: dbRow.stockCount,
           inStock: dbRow.inStock,
+          isFeatured: dbRow.isFeatured ?? staticProd.isFeatured,
+          isBestseller: dbRow.isBestseller ?? staticProd.isBestseller,
         });
       }
     }

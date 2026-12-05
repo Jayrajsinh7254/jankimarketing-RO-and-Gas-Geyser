@@ -5,6 +5,7 @@ import {
   BellRing,
   Boxes,
   CalendarClock,
+  Camera,
   CheckCircle2,
   ClipboardList,
   Download,
@@ -12,6 +13,7 @@ import {
   FileText,
   Flame,
   GlassWater,
+  ImagePlus,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -23,6 +25,7 @@ import {
   ShieldCheck,
   Star,
   Trash2,
+  Upload,
   Users,
   Wrench,
   X,
@@ -34,10 +37,12 @@ import {
   AdminOverviewPayload,
   AmcContractRecord,
   BookingStatus,
+  InquiryStatus,
   InventoryRecord,
   OrderStatus,
   ServiceBooking,
 } from '../types/commerce';
+import { compressProductPhoto } from '../utils/imageUpload';
 import { buildAmcReminderMessage, buildWhatsAppUrl } from '../utils/whatsapp';
 import { PrintableDocPayload, PrintableDocumentModal } from './PrintableDocumentModal';
 
@@ -48,12 +53,21 @@ interface AdminDashboardViewProps {
 
 type AdminTab =
   | 'overview'
+  | 'leads'
   | 'orders'
   | 'bookings'
   | 'amc'
   | 'inventory'
   | 'technicians'
   | 'customers';
+
+const INQUIRY_STATUS_OPTIONS: InquiryStatus[] = [
+  'New',
+  'Contacted',
+  'Demo Scheduled',
+  'Converted',
+  'Closed',
+];
 
 const ORDER_STATUS_OPTIONS: OrderStatus[] = [
   'Pending Dispatch',
@@ -145,18 +159,46 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [showCreateProduct, setShowCreateProduct] = useState(false);
   const [prodName, setProdName] = useState('');
   const [prodSku, setProdSku] = useState('');
+  const [prodBrand, setProdBrand] = useState('PureFlow');
   const [prodCategory, setProdCategory] = useState<'RO Purifier' | 'Gas Geyser' | 'Dispenser' | 'Filter Kits'>('RO Purifier');
   const [prodPrice, setProdPrice] = useState('14990');
   const [prodMrp, setProdMrp] = useState('18500');
+  const [prodDealerCost, setProdDealerCost] = useState('');
   const [prodStock, setProdStock] = useState('12');
   const [prodWarranty, setProdWarranty] = useState('2 Yr On-Site Warranty');
+  const [prodWarrantyMonths, setProdWarrantyMonths] = useState('24');
+  const [prodMountingType, setProdMountingType] = useState('Wall-Mount / Countertop');
   const [prodHsn, setProdHsn] = useState('8421');
   const [prodPurityStat, setProdPurityStat] = useState('Reduces TDS up to 95%');
   const [prodFlowLabel, setProdFlowLabel] = useState('15 L/hr');
+  const [prodMaxTds, setProdMaxTds] = useState('2000');
+  const [prodGasType, setProdGasType] = useState('LPG & Piped Natural Gas (PNG)');
+  const [prodDispensingTaps, setProdDispensingTaps] = useState('3 Taps (Hot / Normal / Cold)');
   const [prodImageUrl, setProdImageUrl] = useState(PRESET_PRODUCT_IMAGES[0].url);
+  const [prodGalleryUrls, setProdGalleryUrls] = useState<string[]>([]);
+  const [prodPhotoUrlInput, setProdPhotoUrlInput] = useState('');
+  const [prodPhotoUploading, setProdPhotoUploading] = useState(false);
   const [prodArtwork, setProdArtwork] = useState(PRESET_PRODUCT_IMAGES[0].artwork);
   const [prodShortDesc, setProdShortDesc] = useState('');
   const [creatingProduct, setCreatingProduct] = useState(false);
+
+  // Manage Original Photos Modal (for any existing catalog product)
+  const [editingPhotosProduct, setEditingPhotosProduct] = useState<InventoryRecord | null>(null);
+  const [editPhotoList, setEditPhotoList] = useState<string[]>([]);
+  const [editPhotoUrlInput, setEditPhotoUrlInput] = useState('');
+  const [editPhotoUploading, setEditPhotoUploading] = useState(false);
+  const [savingPhotos, setSavingPhotos] = useState(false);
+
+  // Warranty Registration Form (in Leads & Warranties tab)
+  const [warCustomerName, setWarCustomerName] = useState('');
+  const [warPhone, setWarPhone] = useState('');
+  const [warProductName, setWarProductName] = useState('PureFlow Apex 7-Stage RO + Copper');
+  const [warBrand, setWarBrand] = useState('PureFlow');
+  const [warSerial, setWarSerial] = useState('');
+  const [warInvoice, setWarInvoice] = useState('');
+  const [warPurchaseDate, setWarPurchaseDate] = useState(new Date().toISOString().slice(0, 10));
+  const [warMonths, setWarMonths] = useState('12');
+  const [creatingWarranty, setCreatingWarranty] = useState(false);
 
   // Job Card Edit Modal
   const [editingJobCard, setEditingJobCard] = useState<ServiceBooking | null>(null);
@@ -354,17 +396,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         body: JSON.stringify({
           name: prodName.trim(),
           sku: prodSku.trim().toUpperCase(),
+          brand: prodBrand.trim() || 'Janki Marketing',
           category: prodCategory,
           artwork: prodArtwork,
-          imageUrl: prodImageUrl.trim(),
+          imageUrl: (prodGalleryUrls[0] || prodImageUrl).trim(),
+          galleryUrls:
+            prodGalleryUrls.length > 0 ? prodGalleryUrls : [prodImageUrl.trim()],
           warranty: prodWarranty.trim(),
+          warrantyMonths: Number(prodWarrantyMonths) || 12,
+          mountingType: prodMountingType.trim() || undefined,
           hsnCode: prodHsn.trim(),
           shortDesc: prodShortDesc.trim(),
           price: Number(prodPrice) || 9990,
           mrp: Number(prodMrp) || Number(prodPrice) || 12990,
+          dealerCostInr: prodDealerCost ? Number(prodDealerCost) : undefined,
           stockCount: Number(prodStock) || 10,
           purityStat: prodPurityStat.trim(),
           flowLabel: prodFlowLabel.trim(),
+          maxInputTdsPpm: prodCategory === 'RO Purifier' ? Number(prodMaxTds) || 2000 : undefined,
+          suitableWaterSources:
+            prodCategory === 'RO Purifier' ? 'Borewell, Tanker & Municipal Water' : undefined,
+          gasType: prodCategory === 'Gas Geyser' ? prodGasType.trim() : undefined,
+          dispensingTaps: prodCategory === 'Dispenser' ? prodDispensingTaps.trim() : undefined,
         }),
       });
       const payload = await res.json();
@@ -375,12 +428,216 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setShowCreateProduct(false);
       setProdName('');
       setProdSku('');
+      setProdDealerCost('');
       setProdShortDesc('');
+      setProdGalleryUrls([]);
+      setProdPhotoUrlInput('');
       showToast(`Created ${payload.name} (${payload.sku}) in live catalog`);
       onInventoryChanged();
       await loadOverview();
     } finally {
       setCreatingProduct(false);
+    }
+  };
+
+  const handleUploadNewProductPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setProdPhotoUploading(true);
+    setErrorMsg('');
+    try {
+      const uploaded: string[] = [];
+      for (const file of Array.from(files).slice(0, 8)) {
+        const dataUrl = await compressProductPhoto(file);
+        uploaded.push(dataUrl);
+      }
+      if (uploaded.length > 0) {
+        setProdGalleryUrls((prev) => {
+          const next = Array.from(new Set([...prev, ...uploaded])).slice(0, 8);
+          setProdImageUrl(next[0]);
+          return next;
+        });
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to process image file.');
+    } finally {
+      setProdPhotoUploading(false);
+    }
+  };
+
+  const handleAddNewProductPhotoUrl = () => {
+    const clean = prodPhotoUrlInput.trim();
+    if (!clean) return;
+    if (!clean.startsWith('https://') && !clean.startsWith('http://') && !clean.startsWith('/')) {
+      setErrorMsg('Please enter a valid https:// image URL.');
+      return;
+    }
+    setProdGalleryUrls((prev) => {
+      const next = Array.from(new Set([...prev, clean])).slice(0, 8);
+      setProdImageUrl(next[0]);
+      return next;
+    });
+    setProdPhotoUrlInput('');
+  };
+
+  const openManagePhotosModal = (item: InventoryRecord) => {
+    const initial = Array.from(
+      new Set(
+        [item.imageUrl, ...(item.galleryUrls ?? [])].filter(
+          (u): u is string => typeof u === 'string' && u.trim().length > 0
+        )
+      )
+    );
+    setEditingPhotosProduct(item);
+    setEditPhotoList(initial);
+    setEditPhotoUrlInput('');
+  };
+
+  const handleUploadExistingProductPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setEditPhotoUploading(true);
+    setErrorMsg('');
+    try {
+      const uploaded: string[] = [];
+      for (const file of Array.from(files).slice(0, 8)) {
+        const dataUrl = await compressProductPhoto(file);
+        uploaded.push(dataUrl);
+      }
+      if (uploaded.length > 0) {
+        setEditPhotoList((prev) => Array.from(new Set([...prev, ...uploaded])).slice(0, 8));
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to process uploaded photo.');
+    } finally {
+      setEditPhotoUploading(false);
+    }
+  };
+
+  const handleAddExistingPhotoUrl = () => {
+    const clean = editPhotoUrlInput.trim();
+    if (!clean) return;
+    if (!clean.startsWith('https://') && !clean.startsWith('http://') && !clean.startsWith('/')) {
+      setErrorMsg('Please enter a valid https:// photo URL.');
+      return;
+    }
+    setEditPhotoList((prev) => Array.from(new Set([...prev, clean])).slice(0, 8));
+    setEditPhotoUrlInput('');
+  };
+
+  const handleSaveProductPhotos = async () => {
+    if (!editingPhotosProduct || editPhotoList.length === 0) return;
+    const token = await getIdToken();
+    if (!token) return;
+    setSavingPhotos(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch(
+        `/api/admin/inventory/${encodeURIComponent(editingPhotosProduct.productId)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            imageUrl: editPhotoList[0],
+            galleryUrls: editPhotoList,
+          }),
+        }
+      );
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload.error || 'Could not save product photos.');
+      }
+      showToast(`Saved ${editPhotoList.length} original photo(s) for ${editingPhotosProduct.name}`);
+      setEditingPhotosProduct(null);
+      onInventoryChanged();
+      await loadOverview();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save photos.');
+    } finally {
+      setSavingPhotos(false);
+    }
+  };
+
+  const handleInquiryStatusChange = async (id: number, status: InquiryStatus) => {
+    const token = await getIdToken();
+    if (!token) return;
+    const res = await fetch(`/api/admin/inquiries/${id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      showToast(`Inquiry updated to ${status}`);
+      await loadOverview();
+    }
+  };
+
+  const handleDeleteInquiry = async (id: number) => {
+    const token = await getIdToken();
+    if (!token) return;
+    const res = await fetch(`/api/admin/inquiries/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      showToast('Inquiry lead removed');
+      await loadOverview();
+    }
+  };
+
+  const handleCreateWarranty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!warCustomerName.trim() || !warPhone.trim() || !warSerial.trim()) return;
+    const token = await getIdToken();
+    if (!token) return;
+    setCreatingWarranty(true);
+    try {
+      const purchase = new Date(warPurchaseDate);
+      const months = Math.max(6, Number(warMonths) || 12);
+      const res = await fetch('/api/admin/warranties', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          customerName: warCustomerName.trim(),
+          phone: warPhone.trim(),
+          productName: warProductName.trim(),
+          brand: warBrand.trim() || 'Janki Marketing',
+          serialNumber: warSerial.trim().toUpperCase(),
+          invoiceNumber: warInvoice.trim() || undefined,
+          purchaseDate: warPurchaseDate,
+          warrantyExpiryDate: addMonthsIso(purchase, months),
+        }),
+      });
+      if (res.ok) {
+        setWarCustomerName('');
+        setWarPhone('');
+        setWarSerial('');
+        setWarInvoice('');
+        showToast('Appliance serial warranty registered');
+        await loadOverview();
+      }
+    } finally {
+      setCreatingWarranty(false);
+    }
+  };
+
+  const handleDeleteWarranty = async (id: number) => {
+    const token = await getIdToken();
+    if (!token) return;
+    const res = await fetch(`/api/admin/warranties/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      showToast('Warranty registration deleted');
+      await loadOverview();
     }
   };
 
@@ -772,6 +1029,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const navTabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'overview', label: 'Analytics Overview', icon: <LayoutDashboard className="w-4 h-4" aria-hidden="true" /> },
+    {
+      id: 'leads',
+      label: 'Leads & Warranties',
+      icon: <ClipboardList className="w-4 h-4" aria-hidden="true" />,
+      badge: data?.metrics.openInquiries,
+    },
     {
       id: 'orders',
       label: 'Orders & GST Bills',
@@ -1693,8 +1956,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           return (
                             <tr key={item.productId} className="hover:bg-[#f9fcff]">
                               <td className="py-3 px-4">
-                                <div className="font-tech text-[11px] font-bold text-[#005baf]">{item.sku}</div>
-                                <div className="font-semibold text-[#0a2540]">{item.name}</div>
+                                <div className="flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => openManagePhotosModal(item)}
+                                    title="Click to upload or edit original product photos"
+                                    className="w-11 h-11 rounded-lg border border-[#d6e6f5] bg-[#f4f9fd] overflow-hidden shrink-0 hover:border-[#005baf] transition-colors cursor-pointer relative group"
+                                  >
+                                    {item.imageUrl ? (
+                                      <img
+                                        src={item.imageUrl}
+                                        alt={item.name}
+                                        referrerPolicy="no-referrer"
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      <Camera className="w-4 h-4 text-[#717785] mx-auto" />
+                                    )}
+                                  </button>
+                                  <div className="min-w-0">
+                                    <div className="font-tech text-[11px] font-bold text-[#005baf]">{item.sku}</div>
+                                    <div className="font-semibold text-[#0a2540]">{item.name}</div>
+                                  </div>
+                                </div>
                               </td>
                               <td className="py-3 px-4 whitespace-nowrap">
                                 <div className="text-[#0a2540] font-medium">{item.category}</div>
@@ -1772,6 +2056,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               </td>
                               <td className="py-3 px-4 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openManagePhotosModal(item)}
+                                    title="Upload or manage original product photos"
+                                    className="h-8 px-2.5 rounded-md border border-[#d6e6f5] bg-white hover:border-[#005baf] hover:text-[#005baf] text-[#0a2540] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Camera className="w-3.5 h-3.5 text-[#005baf]" aria-hidden="true" />
+                                    <span>
+                                      Photos
+                                      {item.galleryUrls && item.galleryUrls.length > 0
+                                        ? ` (${item.galleryUrls.length})`
+                                        : ''}
+                                    </span>
+                                  </button>
+
                                   <button
                                     type="button"
                                     disabled={savingProductId === item.productId}
@@ -2057,6 +2356,329 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* ==================== LEADS, WARRANTIES, BRANDS & COUPONS TAB ==================== */}
+              {activeTab === 'leads' && (
+                <div className="space-y-6">
+                  {/* Showroom Quote & Callback Inquiries CRM */}
+                  <div className="bg-white border border-[#d6e6f5] rounded-2xl overflow-hidden shadow-xs">
+                    <div className="px-5 py-4 border-b border-[#d6e6f5] flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-base font-extrabold text-[#0a2540]">
+                          Showroom Quote &amp; Callback Leads ({data.inquiries?.length ?? 0})
+                        </h2>
+                        <p className="text-xs text-[#404754]">
+                          Captured directly from product pages, WhatsApp requests, and Maninagar showroom walk-ins.
+                        </p>
+                      </div>
+                      <span className="font-tech text-xs font-bold text-[#005baf] bg-[#eaf4fc] border border-[#d6e6f5] rounded-md px-3 py-1">
+                        {data.metrics.openInquiries} Open Leads
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-[#eaf4fc]">
+                      {(data.inquiries ?? []).length === 0 ? (
+                        <div className="p-8 text-center text-xs text-[#717785]">
+                          No showroom inquiries logged yet. Quote requests submitted on product pages appear here automatically.
+                        </div>
+                      ) : (
+                        (data.inquiries ?? []).map((inq) => (
+                          <div
+                            key={inq.id}
+                            className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#f9fcff]"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-tech text-[11px] font-bold text-[#005baf] bg-[#eaf4fc] border border-[#d6e6f5] rounded px-2 py-0.5">
+                                  {inq.inquiryCode}
+                                </span>
+                                <span className="text-sm font-bold text-[#0a2540]">
+                                  {inq.customerName}
+                                </span>
+                                <span className="font-tech text-xs text-[#404754]">{inq.phone}</span>
+                                <span className="text-[11px] text-[#717785]">
+                                  · {inq.locality} ({inq.pinCode})
+                                </span>
+                              </div>
+                              <div className="text-xs font-semibold text-[#0a2540]">
+                                {inq.productName}{' '}
+                                {inq.quotedPriceInr ? (
+                                  <span className="font-tech text-[#00a86b]">
+                                    · Quoted {formatINR(inq.quotedPriceInr)}
+                                  </span>
+                                ) : null}
+                                <span className="text-[#717785] font-normal">
+                                  {' '}
+                                  · via {inq.sourceChannel}
+                                </span>
+                              </div>
+                              {inq.message && (
+                                <p className="text-xs text-[#404754]">{inq.message}</p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <select
+                                value={inq.status}
+                                onChange={(e) =>
+                                  handleInquiryStatusChange(inq.id, e.target.value as InquiryStatus)
+                                }
+                                className="h-9 px-2.5 rounded-lg border border-[#d6e6f5] bg-white text-xs font-semibold text-[#0a2540] cursor-pointer"
+                              >
+                                {INQUIRY_STATUS_OPTIONS.map((st) => (
+                                  <option key={st} value={st}>
+                                    {st}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <a
+                                href={buildWhatsAppUrl(
+                                  `Namaste ${inq.customerName} ji, this is Janki Marketing (Maninagar, Ahmedabad) regarding your inquiry ${inq.inquiryCode} for ${inq.productName}.`
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="h-9 px-3 rounded-lg bg-[#00a86b] hover:bg-[#008f5a] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>WhatsApp</span>
+                              </a>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteInquiry(inq.id)}
+                                title="Delete inquiry"
+                                className="p-2 rounded-lg hover:bg-[#fef2f2] text-[#717785] hover:text-[#dc2626] cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Appliance Serial & Warranty Registry */}
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                    <div className="xl:col-span-7 bg-white border border-[#d6e6f5] rounded-2xl overflow-hidden shadow-xs">
+                      <div className="px-5 py-4 border-b border-[#d6e6f5] flex items-center justify-between">
+                        <div>
+                          <h2 className="text-base font-extrabold text-[#0a2540]">
+                            Appliance Serial &amp; Warranty Registry ({data.warranties?.length ?? 0})
+                          </h2>
+                          <p className="text-xs text-[#404754]">
+                            Track OEM serial numbers, GST invoice numbers, and warranty expiry dates.
+                          </p>
+                        </div>
+                        <span className="font-tech text-xs font-bold text-[#16a34a] bg-[#f0fdf4] border border-[#bbf7d0] rounded-md px-2.5 py-1">
+                          {data.metrics.activeWarranties} Active
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-[#eaf4fc]">
+                        {(data.warranties ?? []).map((w) => (
+                          <div
+                            key={w.id}
+                            className="p-4 sm:px-5 flex items-start justify-between gap-3 hover:bg-[#f9fcff]"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-tech text-[11px] font-bold text-[#005baf] bg-[#eaf4fc] border border-[#d6e6f5] rounded px-2 py-0.5">
+                                  {w.registrationCode}
+                                </span>
+                                <span className="text-sm font-bold text-[#0a2540]">
+                                  {w.customerName}
+                                </span>
+                                <span className="font-tech text-xs text-[#404754]">{w.phone}</span>
+                              </div>
+                              <div className="text-xs font-semibold text-[#0a2540]">
+                                {w.brand} · {w.productName}
+                              </div>
+                              <div className="font-tech text-[11px] text-[#404754] flex flex-wrap gap-x-3 gap-y-0.5">
+                                <span>S/N: {w.serialNumber}</span>
+                                {w.invoiceNumber && <span>Inv: {w.invoiceNumber}</span>}
+                                <span>Bought: {w.purchaseDate}</span>
+                                <span className="text-[#16a34a] font-semibold">
+                                  Valid till: {w.warrantyExpiryDate}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteWarranty(w.id)}
+                              title="Remove warranty record"
+                              className="p-1.5 rounded hover:bg-[#fef2f2] text-[#717785] hover:text-[#dc2626] shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Quick Register Warranty Form */}
+                    <form
+                      onSubmit={handleCreateWarranty}
+                      className="xl:col-span-5 bg-white border border-[#d6e6f5] rounded-2xl p-5 space-y-3.5 shadow-xs self-start"
+                    >
+                      <div>
+                        <h3 className="text-sm font-extrabold text-[#0a2540]">
+                          Register Appliance Serial Warranty
+                        </h3>
+                        <p className="text-xs text-[#404754]">
+                          Log customer machine serial after Maninagar showroom sale or installation.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          required
+                          value={warCustomerName}
+                          onChange={(e) => setWarCustomerName(e.target.value)}
+                          placeholder="Customer Name *"
+                          className="h-9 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                        />
+                        <input
+                          type="tel"
+                          required
+                          value={warPhone}
+                          onChange={(e) => setWarPhone(e.target.value)}
+                          placeholder="Mobile Number *"
+                          className="h-9 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <select
+                          value={warBrand}
+                          onChange={(e) => setWarBrand(e.target.value)}
+                          className="h-9 px-2.5 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                        >
+                          {(data.brands ?? []).map((b) => (
+                            <option key={b.id} value={b.name}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          required
+                          value={warProductName}
+                          onChange={(e) => setWarProductName(e.target.value)}
+                          placeholder="Model / Appliance Name *"
+                          className="h-9 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          required
+                          value={warSerial}
+                          onChange={(e) => setWarSerial(e.target.value)}
+                          placeholder="Machine Serial No. *"
+                          className="h-9 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs uppercase text-[#0a2540]"
+                        />
+                        <input
+                          type="text"
+                          value={warInvoice}
+                          onChange={(e) => setWarInvoice(e.target.value)}
+                          placeholder="GST Invoice No. (Optional)"
+                          className="h-9 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#404754] mb-1">
+                            Purchase Date
+                          </label>
+                          <input
+                            type="date"
+                            value={warPurchaseDate}
+                            onChange={(e) => setWarPurchaseDate(e.target.value)}
+                            className="w-full h-9 px-2.5 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#404754] mb-1">
+                            Warranty (Months)
+                          </label>
+                          <input
+                            type="number"
+                            min={6}
+                            max={120}
+                            value={warMonths}
+                            onChange={(e) => setWarMonths(e.target.value)}
+                            className="w-full h-9 px-2.5 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={creatingWarranty}
+                        className="w-full h-9 rounded-lg bg-[#005baf] hover:bg-[#004d94] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {creatingWarranty ? 'Registering...' : 'Register Warranty Serial'}
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Authorized Brands & Checkout-Ready Promo Coupons */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div className="lg:col-span-7 bg-white border border-[#d6e6f5] rounded-2xl p-5 space-y-3 shadow-xs">
+                      <h3 className="text-sm font-extrabold text-[#0a2540]">
+                        Authorized Dealer Brands ({data.brands?.length ?? 0})
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {(data.brands ?? []).map((b) => (
+                          <div
+                            key={b.id}
+                            className="rounded-xl border border-[#e2effa] bg-[#f9fcff] p-3 space-y-1"
+                          >
+                            <div className="text-xs font-bold text-[#0a2540]">{b.name}</div>
+                            <div className="text-[11px] text-[#404754]">
+                              {b.categories.join(', ')}
+                            </div>
+                            {b.serviceHelpline && (
+                              <div className="font-tech text-[10px] text-[#005baf]">
+                                Support: {b.serviceHelpline}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-5 bg-white border border-[#d6e6f5] rounded-2xl p-5 space-y-3 shadow-xs">
+                      <h3 className="text-sm font-extrabold text-[#0a2540]">
+                        Showroom Offers &amp; Checkout Coupons ({data.coupons?.length ?? 0})
+                      </h3>
+                      <div className="space-y-2.5">
+                        {(data.coupons ?? []).map((cp) => (
+                          <div
+                            key={cp.id}
+                            className="rounded-xl border border-[#d6e6f5] bg-[#f9fcff] p-3 flex items-center justify-between gap-3"
+                          >
+                            <div>
+                              <div className="font-tech text-xs font-extrabold text-[#005baf]">
+                                {cp.code}
+                              </div>
+                              <div className="text-xs font-semibold text-[#0a2540]">{cp.title}</div>
+                              <div className="text-[11px] text-[#404754]">
+                                Min order {formatINR(cp.minOrderInr)} · Valid till {cp.validUntil}
+                              </div>
+                            </div>
+                            <span className="font-tech text-xs font-bold text-[#16a34a] bg-[#f0fdf4] border border-[#bbf7d0] rounded px-2 py-1 shrink-0">
+                              {cp.discountType === 'flat'
+                                ? `₹${cp.discountValue} OFF`
+                                : `${cp.discountValue}% OFF`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -2086,7 +2708,24 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
 
             <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#404754] mb-1">Brand *</label>
+                  <input
+                    type="text"
+                    list="janki-brand-list"
+                    required
+                    value={prodBrand}
+                    onChange={(e) => setProdBrand(e.target.value)}
+                    placeholder="e.g., Kent, Aquaguard, Racold"
+                    className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                  />
+                  <datalist id="janki-brand-list">
+                    {(data?.brands ?? []).map((b) => (
+                      <option key={b.id} value={b.name} />
+                    ))}
+                  </datalist>
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#404754] mb-1">Product Name *</label>
                   <input
@@ -2099,7 +2738,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#404754] mb-1">SKU Code *</label>
+                  <label className="block text-xs font-semibold text-[#404754] mb-1">SKU / Model *</label>
                   <input
                     type="text"
                     required
@@ -2120,6 +2759,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       const cat = e.target.value as typeof prodCategory;
                       setProdCategory(cat);
                       setProdHsn(cat === 'Gas Geyser' ? '8419' : cat === 'Dispenser' ? '8418' : '8421');
+                      setProdMountingType(
+                        cat === 'Gas Geyser'
+                          ? 'Vertical Wall-Mount'
+                          : cat === 'Dispenser'
+                            ? 'Floor Standing'
+                            : 'Wall-Mount / Countertop'
+                      );
                       const preset = PRESET_PRODUCT_IMAGES.find((p) => p.category === cat);
                       if (preset) {
                         setProdImageUrl(preset.url);
@@ -2155,7 +2801,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#404754] mb-1">Showroom Price (₹) *</label>
                   <input
@@ -2178,13 +2824,57 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
                   />
                 </div>
-                <div className="col-span-2 sm:col-span-1">
+                <div>
+                  <label className="block text-xs font-semibold text-[#404754] mb-1">Dealer Cost (₹)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={prodDealerCost}
+                    onChange={(e) => setProdDealerCost(e.target.value)}
+                    placeholder="Private margin"
+                    className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
+                  />
+                </div>
+                <div>
                   <label className="block text-xs font-semibold text-[#404754] mb-1">Flow / Output</label>
                   <input
                     type="text"
                     value={prodFlowLabel}
                     onChange={(e) => setProdFlowLabel(e.target.value)}
                     placeholder="15 L/hr or 6 L/min"
+                    className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#404754] mb-1">Mounting Type</label>
+                  <input
+                    type="text"
+                    value={prodMountingType}
+                    onChange={(e) => setProdMountingType(e.target.value)}
+                    placeholder="Wall-Mount / Under-Sink"
+                    className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#404754] mb-1">Warranty Label</label>
+                  <input
+                    type="text"
+                    value={prodWarranty}
+                    onChange={(e) => setProdWarranty(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#404754] mb-1">Warranty (Months)</label>
+                  <input
+                    type="number"
+                    min={3}
+                    max={120}
+                    value={prodWarrantyMonths}
+                    onChange={(e) => setProdWarrantyMonths(e.target.value)}
                     className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
                   />
                 </div>
@@ -2200,34 +2890,161 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#404754] mb-1">Warranty</label>
-                  <input
-                    type="text"
-                    value={prodWarranty}
-                    onChange={(e) => setProdWarranty(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
-                  />
-                </div>
+                {prodCategory === 'RO Purifier' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#404754] mb-1">Max Input TDS (ppm)</label>
+                    <input
+                      type="number"
+                      value={prodMaxTds}
+                      onChange={(e) => setProdMaxTds(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] font-tech text-xs text-[#0a2540]"
+                    />
+                  </div>
+                )}
+                {prodCategory === 'Gas Geyser' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#404754] mb-1">Gas Compatibility</label>
+                    <input
+                      type="text"
+                      value={prodGasType}
+                      onChange={(e) => setProdGasType(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                    />
+                  </div>
+                )}
+                {prodCategory === 'Dispenser' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#404754] mb-1">Dispensing Taps</label>
+                    <input
+                      type="text"
+                      value={prodDispensingTaps}
+                      onChange={(e) => setProdDispensingTaps(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#404754] mb-1">Studio Image Preset</label>
-                <select
-                  value={prodImageUrl}
-                  onChange={(e) => {
-                    const selected = PRESET_PRODUCT_IMAGES.find((p) => p.url === e.target.value);
-                    setProdImageUrl(e.target.value);
-                    if (selected) setProdArtwork(selected.artwork);
-                  }}
-                  className="w-full h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
-                >
-                  {PRESET_PRODUCT_IMAGES.map((p) => (
-                    <option key={p.url} value={p.url}>
-                      [{p.category}] {p.label}
-                    </option>
-                  ))}
-                </select>
+              {/* Original Product Photos Uploader (Device Upload + URL + Fallback Studio Preset) */}
+              <div className="rounded-xl border border-[#d6e6f5] bg-[#f9fcff] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-[#0a2540]">
+                      Original Product Photos (Up to 8 photos)
+                    </label>
+                    <p className="text-[11px] text-[#404754]">
+                      Upload real showroom/mobile photos (JPG, PNG, WebP) or paste a direct image URL. First photo is used as the main cover.
+                    </p>
+                  </div>
+                  <label className="h-9 px-3 rounded-lg bg-[#005baf] hover:bg-[#004d94] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{prodPhotoUploading ? 'Processing...' : 'Upload Photos'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      multiple
+                      disabled={prodPhotoUploading}
+                      onChange={(e) => {
+                        void handleUploadNewProductPhotos(e.target.files);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
+                {/* Paste direct photo URL */}
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={prodPhotoUrlInput}
+                    onChange={(e) => setProdPhotoUrlInput(e.target.value)}
+                    placeholder="Or paste direct photo URL (https://...)"
+                    className="flex-1 h-9 px-3 rounded-lg border border-[#d6e6f5] bg-white text-xs text-[#0a2540]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddNewProductPhotoUrl}
+                    className="h-9 px-3 rounded-lg border border-[#d6e6f5] bg-white hover:border-[#005baf] text-xs font-semibold text-[#0a2540] cursor-pointer"
+                  >
+                    Add URL
+                  </button>
+                </div>
+
+                {/* Uploaded Original Photos Preview Strip */}
+                {prodGalleryUrls.length > 0 ? (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 pt-1">
+                    {prodGalleryUrls.map((url, idx) => (
+                      <div
+                        key={`${url.slice(0, 32)}-${idx}`}
+                        className={`relative rounded-lg overflow-hidden border bg-white aspect-[4/3] group ${
+                          idx === 0 ? 'border-[#005baf] ring-2 ring-[#005baf]/20' : 'border-[#d6e6f5]'
+                        }`}
+                      >
+                        <img
+                          src={url}
+                          alt={`Original upload ${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        {idx === 0 ? (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-[#005baf] text-white text-[9px] font-bold">
+                            COVER
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProdGalleryUrls((prev) => {
+                                const reordered = [url, ...prev.filter((_, i) => i !== idx)];
+                                setProdImageUrl(reordered[0]);
+                                return reordered;
+                              });
+                            }}
+                            className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#0a2540]/80 text-white text-[9px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            Set Cover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProdGalleryUrls((prev) => {
+                              const next = prev.filter((_, i) => i !== idx);
+                              if (next.length > 0) setProdImageUrl(next[0]);
+                              return next;
+                            });
+                          }}
+                          aria-label="Remove photo"
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#dc2626] text-white flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="pt-1">
+                    <label className="block text-[11px] font-semibold text-[#404754] mb-1">
+                      Fallback Studio Preset (used if no original photo is uploaded above)
+                    </label>
+                    <select
+                      value={prodImageUrl}
+                      onChange={(e) => {
+                        const selected = PRESET_PRODUCT_IMAGES.find((p) => p.url === e.target.value);
+                        setProdImageUrl(e.target.value);
+                        if (selected) setProdArtwork(selected.artwork);
+                      }}
+                      className="w-full h-9 px-3 rounded-lg border border-[#d6e6f5] bg-white text-xs text-[#0a2540]"
+                    >
+                      {PRESET_PRODUCT_IMAGES.map((p) => (
+                        <option key={p.url} value={p.url}>
+                          [{p.category}] {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -2523,6 +3340,184 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ==================== MANAGE ORIGINAL PRODUCT PHOTOS MODAL ==================== */}
+      {editingPhotosProduct && (
+        <div
+          className="no-print fixed inset-0 z-50 bg-[#0a2540]/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Manage Original Product Photos"
+        >
+          <div className="w-full max-w-2xl bg-white border border-[#d6e6f5] rounded-2xl shadow-2xl overflow-hidden my-auto">
+            <div className="px-6 py-4 bg-[#f9fcff] border-b border-[#d6e6f5] flex items-center justify-between gap-3">
+              <div>
+                <p className="font-tech text-[11px] font-bold text-[#005baf]">
+                  {editingPhotosProduct.sku} · ORIGINAL PHOTOS
+                </p>
+                <h2 className="text-base font-extrabold text-[#0a2540]">
+                  {editingPhotosProduct.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPhotosProduct(null)}
+                className="p-1.5 rounded-lg hover:bg-[#eaf4fc] text-[#404754] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+              {/* Upload from phone/computer */}
+              <div className="rounded-xl border-2 border-dashed border-[#b0c8eb] bg-[#f4f9fd] p-5 text-center space-y-3">
+                <div className="w-10 h-10 rounded-xl bg-white border border-[#d6e6f5] flex items-center justify-center mx-auto">
+                  <ImagePlus className="w-5 h-5 text-[#005baf]" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-[#0a2540]">
+                    Upload Original Product Photos from Phone or Computer
+                  </p>
+                  <p className="text-[11px] text-[#404754] mt-0.5">
+                    Select front view, side view, installed view, or showroom photos (JPG, PNG, WebP — up to 8 photos). Automatically optimized for fast loading.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-[#005baf] hover:bg-[#004d94] text-white text-xs font-semibold cursor-pointer">
+                  <Upload className="w-4 h-4" aria-hidden="true" />
+                  <span>{editPhotoUploading ? 'Optimizing Photos...' : 'Choose Original Photos'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    multiple
+                    disabled={editPhotoUploading}
+                    onChange={(e) => {
+                      void handleUploadExistingProductPhotos(e.target.files);
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
+              {/* Or paste direct URL */}
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={editPhotoUrlInput}
+                  onChange={(e) => setEditPhotoUrlInput(e.target.value)}
+                  placeholder="Or paste an external image link (https://...)"
+                  className="flex-1 h-10 px-3 rounded-lg border border-[#d6e6f5] text-xs text-[#0a2540]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddExistingPhotoUrl}
+                  className="h-10 px-4 rounded-lg border border-[#d6e6f5] bg-white hover:border-[#005baf] text-xs font-semibold text-[#0a2540] cursor-pointer"
+                >
+                  Add Link
+                </button>
+              </div>
+
+              {/* Photo Gallery Grid */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-[#0a2540]">
+                    Active Product Gallery ({editPhotoList.length} / 8)
+                  </h3>
+                  <span className="text-[11px] text-[#404754]">
+                    Photo #1 is shown as the main cover photo on the storefront.
+                  </span>
+                </div>
+
+                {editPhotoList.length === 0 ? (
+                  <div className="rounded-xl border border-[#d6e6f5] p-6 text-center text-xs text-[#717785]">
+                    No photos selected yet. Upload at least one original photo above.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {editPhotoList.map((url, idx) => (
+                      <div
+                        key={`${url.slice(0, 36)}-${idx}`}
+                        className={`rounded-xl overflow-hidden border bg-[#f9fcff] flex flex-col ${
+                          idx === 0
+                            ? 'border-[#005baf] ring-2 ring-[#005baf]/20'
+                            : 'border-[#d6e6f5]'
+                        }`}
+                      >
+                        <div className="aspect-[4/3] bg-white overflow-hidden relative">
+                          <img
+                            src={url}
+                            alt={`${editingPhotosProduct.name} photo ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                          {idx === 0 && (
+                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#005baf] text-white text-[10px] font-bold">
+                              MAIN COVER
+                            </span>
+                          )}
+                        </div>
+                        <div className="p-2 flex items-center justify-between gap-1.5 border-t border-[#eaf4fc]">
+                          {idx === 0 ? (
+                            <span className="text-[11px] font-semibold text-[#005baf]">
+                              Cover Photo
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditPhotoList((prev) => [
+                                  url,
+                                  ...prev.filter((_, i) => i !== idx),
+                                ])
+                              }
+                              className="text-[11px] font-semibold text-[#0a2540] hover:text-[#005baf] cursor-pointer"
+                            >
+                              Set as Cover
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditPhotoList((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label="Remove photo"
+                            className="p-1 rounded hover:bg-[#fef2f2] text-[#717785] hover:text-[#dc2626] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-[#f9fcff] border-t border-[#d6e6f5] flex items-center justify-between gap-2">
+              <span className="text-[11px] text-[#404754]">
+                Saved directly to Cloud SQL and synced live to the storefront.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPhotosProduct(null)}
+                  className="h-9 px-4 rounded-lg border border-[#d6e6f5] text-xs font-semibold text-[#0a2540] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPhotos || editPhotoList.length === 0}
+                  onClick={handleSaveProductPhotos}
+                  className="h-9 px-5 rounded-lg bg-[#005baf] hover:bg-[#004d94] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {savingPhotos ? 'Saving Photos...' : 'Save Photos'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

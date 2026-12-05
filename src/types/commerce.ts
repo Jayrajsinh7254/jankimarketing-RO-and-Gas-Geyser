@@ -46,14 +46,45 @@ export interface FiltrationStage {
 export interface PurifierProduct {
   id: string;
   sku: string;
+  brand?: string;
+  modelNumber?: string;
+  badgeLabel?: string;
   name: string;
   category: Exclude<ProductCategory, 'All Products'>;
   subCategory: string;
   artwork: ArtworkKind;
   imageUrl: string;
+  galleryUrls?: string[];
   warranty: string;
+  warrantyMonths?: number;
+  componentWarranty?: string;
   certification: string;
   hsnCode?: string;
+  gstRatePct?: number;
+  installationFeeInr?: number;
+  amcAnnualFeeInr?: number;
+  emiStartsInr?: number;
+  countryOfOrigin?: string;
+  mountingType?: string;
+  bodyMaterial?: string;
+  colorFinish?: string;
+  weightKg?: string;
+  voltageRange?: string;
+  purificationTech?: string;
+  suitableWaterSources?: string;
+  gasType?: string;
+  heatExchangerMaterial?: string;
+  ignitionType?: string;
+  maxWaterPressureBar?: string;
+  safetyFeatures?: string[];
+  dispensingTaps?: string;
+  loadingType?: string;
+  coolingType?: string;
+  coolingCapacityLph?: string;
+  heatingCapacityLph?: string;
+  cabinetType?: string;
+  childLock?: boolean;
+  inTheBox?: string[];
   technologies: string[];
   purityStat: string;
   tdsReductionPct: number;
@@ -72,6 +103,8 @@ export interface PurifierProduct {
   mrp: number;
   stockCount?: number;
   inStock?: boolean;
+  isFeatured?: boolean;
+  isBestseller?: boolean;
   isCustom?: boolean;
   shortDesc: string;
   highlights: string[];
@@ -169,22 +202,136 @@ export interface LabContaminant {
 export interface InventoryRecord {
   productId: string;
   sku: string;
+  brand?: string;
+  modelNumber?: string | null;
+  badgeLabel?: string | null;
   name: string;
   category: string;
   subCategory?: string | null;
   artwork?: string | null;
   imageUrl?: string | null;
+  galleryUrls?: string[] | null;
   warranty?: string | null;
+  warrantyMonths?: number;
+  componentWarranty?: string | null;
   certification?: string | null;
   hsnCode?: string | null;
+  gstRatePct?: number;
+  dealerCostInr?: number | null;
+  installationFeeInr?: number;
+  amcAnnualFeeInr?: number;
+  emiStartsInr?: number | null;
+  reorderLevel?: number;
+  mountingType?: string | null;
+  bodyMaterial?: string | null;
+  colorFinish?: string | null;
+  dimensionsMm?: string | null;
+  weightKg?: string | null;
+  voltageRange?: string | null;
+  powerWatts?: number | null;
+  countryOfOrigin?: string | null;
+  purificationTech?: string | null;
+  purificationStages?: number | null;
+  storageCapacityL?: string | null;
+  flowRateLabel?: string | null;
+  maxInputTdsPpm?: number | null;
+  suitableWaterSources?: string | null;
+  waterRecoveryPct?: number | null;
+  gasType?: string | null;
+  heatExchangerMaterial?: string | null;
+  ignitionType?: string | null;
+  maxWaterPressureBar?: string | null;
+  safetyFeatures?: string[] | null;
+  dispensingTaps?: string | null;
+  loadingType?: string | null;
+  coolingType?: string | null;
+  coolingCapacityLph?: string | null;
+  heatingCapacityLph?: string | null;
+  cabinetType?: string | null;
+  childLock?: boolean | null;
+  inTheBox?: string[] | null;
+  highlights?: string[] | null;
   shortDesc?: string | null;
   specsJson?: Record<string, unknown> | null;
   price: number;
   mrp: number;
   stockCount: number;
   inStock: boolean;
+  isFeatured?: boolean;
+  isBestseller?: boolean;
   isActive?: boolean;
   updatedAt: string;
+}
+
+export interface BrandRecord {
+  id: number;
+  slug: string;
+  name: string;
+  categories: string[];
+  authorizedDealer: boolean;
+  serviceHelpline?: string | null;
+  countryOfOrigin: string;
+  isActive: boolean;
+}
+
+export type InquiryStatus = 'New' | 'Contacted' | 'Demo Scheduled' | 'Converted' | 'Closed';
+
+export interface CustomerInquiryRecord {
+  id: number;
+  inquiryCode: string;
+  productId?: string | null;
+  productName: string;
+  productSku?: string | null;
+  category: string;
+  customerName: string;
+  phone: string;
+  email?: string | null;
+  locality: string;
+  pinCode: string;
+  waterSource?: string | null;
+  sourceChannel: string;
+  message?: string | null;
+  quotedPriceInr?: number | null;
+  status: InquiryStatus;
+  followUpDate?: string | null;
+  assignedTo?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface WarrantyRegistrationRecord {
+  id: number;
+  registrationCode: string;
+  customerName: string;
+  phone: string;
+  email?: string | null;
+  productId?: string | null;
+  productName: string;
+  brand: string;
+  serialNumber: string;
+  invoiceNumber?: string | null;
+  purchaseDate: string;
+  warrantyExpiryDate: string;
+  extendedWarrantyMonths: number;
+  status: 'Active' | 'Expiring Soon' | 'Expired';
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface CouponRecord {
+  id: number;
+  code: string;
+  title: string;
+  discountType: 'flat' | 'percent';
+  discountValue: number;
+  minOrderInr: number;
+  maxDiscountInr?: number | null;
+  applicableCategory: string;
+  validFrom: string;
+  validUntil: string;
+  usageLimit: number;
+  usedCount: number;
+  isActive: boolean;
 }
 
 export interface TechnicianRecord {
@@ -275,6 +422,8 @@ export interface AdminOverviewPayload {
     filterDueCount: number;
     avgReviewRating: number;
     totalReviews: number;
+    openInquiries: number;
+    activeWarranties: number;
   };
   orders: OrderRecord[];
   bookings: ServiceBooking[];
@@ -284,5 +433,9 @@ export interface AdminOverviewPayload {
   customers: AdminUserRecord[];
   amcContracts: AmcContractRecord[];
   reviews: ReviewRecord[];
+  brands: BrandRecord[];
+  inquiries: CustomerInquiryRecord[];
+  warranties: WarrantyRegistrationRecord[];
+  coupons: CouponRecord[];
   analytics: AdminAnalyticsPayload;
 }

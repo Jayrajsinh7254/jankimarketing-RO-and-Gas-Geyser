@@ -5,17 +5,22 @@ import { fileURLToPath } from 'url';
 import {
   createAmcContractRecord,
   createCatalogProductRecord,
+  createCustomerInquiryRecord,
   createOrderRecord,
   createReviewRecord,
   createServiceBookingRecord,
   createTechnicianRecord,
+  createWarrantyRegistrationRecord,
   createWaterCareAlert,
   deleteAmcContractRecord,
   deleteCareAlertRecord,
   deleteCatalogProductRecord,
+  deleteCustomerInquiryRecord,
   deleteReviewRecord,
+  deleteWarrantyRegistrationRecord,
   getAdminOverview,
   getCustomerPortalData,
+  getPublicBrands,
   getPublicCatalogInventory,
   getPublicReviews,
   getUserBookings,
@@ -24,6 +29,7 @@ import {
   toggleTechnicianStatus,
   updateAmcContractRecord,
   updateCatalogInventoryItem,
+  updateCustomerInquiryRecord,
   updateOrderStatus,
   updateServiceBookingAdmin,
   updateUserRoleRecord,
@@ -38,15 +44,33 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
+
+const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
 function isSafeImageUrl(url: string): boolean {
   const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 3_500_000) return false;
+  if (SAFE_DATA_IMAGE_RE.test(trimmed)) return true;
   return (
     trimmed.startsWith('/src/assets/images/') ||
     trimmed.startsWith('/assets/') ||
-    trimmed.startsWith('https://')
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://')
   );
+}
+
+function sanitizeGalleryUrls(input: unknown, fallbackCover?: string): string[] {
+  const list = Array.isArray(input)
+    ? input
+        .filter((u): u is string => typeof u === 'string' && isSafeImageUrl(u))
+        .map((u) => u.trim())
+    : [];
+  const deduped = Array.from(new Set(list)).slice(0, 8);
+  if (fallbackCover && isSafeImageUrl(fallbackCover) && !deduped.includes(fallbackCover)) {
+    return [fallbackCover, ...deduped].slice(0, 8);
+  }
+  return deduped;
 }
 
 // Health check endpoint for Cloud Run / Render / Railway probes
@@ -63,7 +87,29 @@ app.get('/api/maps-config', (_req, res) => {
   res.json({ apiKey });
 });
 
-// Public Live Catalog & Pricing Sync (includes Admin-created products)
+// Public Authorized Brands Directory
+app.get('/api/brands', async (_req, res) => {
+  try {
+    const rows = await getPublicBrands();
+    res.json(
+      rows.map((b) => ({
+        id: b.id,
+        slug: b.slug,
+        name: b.name,
+        categories: b.categories,
+        authorizedDealer: b.authorizedDealer,
+        serviceHelpline: b.serviceHelpline,
+        countryOfOrigin: b.countryOfOrigin,
+        isActive: b.isActive,
+      }))
+    );
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Unable to load brands.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Public Live Catalog & Pricing Sync (includes Admin-created products & complete technical specs)
 app.get('/api/catalog-stock', async (_req, res) => {
   try {
     const items = await getPublicCatalogInventory();
@@ -71,20 +117,61 @@ app.get('/api/catalog-stock', async (_req, res) => {
       items.map((i) => ({
         productId: i.productId,
         sku: i.sku,
+        brand: i.brand,
+        modelNumber: i.modelNumber,
+        badgeLabel: i.badgeLabel,
         name: i.name,
         category: i.category,
         subCategory: i.subCategory,
         artwork: i.artwork,
         imageUrl: i.imageUrl,
+        galleryUrls: Array.isArray(i.galleryUrls) && i.galleryUrls.length > 0 ? i.galleryUrls : i.imageUrl ? [i.imageUrl] : [],
         warranty: i.warranty,
+        warrantyMonths: i.warrantyMonths,
+        componentWarranty: i.componentWarranty,
         certification: i.certification,
         hsnCode: i.hsnCode,
+        gstRatePct: i.gstRatePct,
+        installationFeeInr: i.installationFeeInr,
+        amcAnnualFeeInr: i.amcAnnualFeeInr,
+        emiStartsInr: i.emiStartsInr,
+        mountingType: i.mountingType,
+        bodyMaterial: i.bodyMaterial,
+        colorFinish: i.colorFinish,
+        dimensionsMm: i.dimensionsMm,
+        weightKg: i.weightKg,
+        voltageRange: i.voltageRange,
+        powerWatts: i.powerWatts,
+        countryOfOrigin: i.countryOfOrigin,
+        purificationTech: i.purificationTech,
+        purificationStages: i.purificationStages,
+        storageCapacityL: i.storageCapacityL,
+        flowRateLabel: i.flowRateLabel,
+        maxInputTdsPpm: i.maxInputTdsPpm,
+        suitableWaterSources: i.suitableWaterSources,
+        waterRecoveryPct: i.waterRecoveryPct,
+        gasType: i.gasType,
+        heatExchangerMaterial: i.heatExchangerMaterial,
+        ignitionType: i.ignitionType,
+        maxWaterPressureBar: i.maxWaterPressureBar,
+        safetyFeatures: i.safetyFeatures,
+        dispensingTaps: i.dispensingTaps,
+        loadingType: i.loadingType,
+        coolingType: i.coolingType,
+        coolingCapacityLph: i.coolingCapacityLph,
+        heatingCapacityLph: i.heatingCapacityLph,
+        cabinetType: i.cabinetType,
+        childLock: i.childLock,
+        inTheBox: i.inTheBox,
+        highlights: i.highlights,
         shortDesc: i.shortDesc,
         specsJson: i.specsJson,
         price: i.price,
         mrp: i.mrp,
         stockCount: i.stockCount,
         inStock: i.inStock,
+        isFeatured: i.isFeatured,
+        isBestseller: i.isBestseller,
       }))
     );
   } catch (error: unknown) {
@@ -403,6 +490,71 @@ app.post('/api/care-alerts', async (req, res) => {
   }
 });
 
+// Public / Optional-Auth Showroom Quote & Callback Inquiry Capture
+app.post('/api/inquiries', async (req, res) => {
+  try {
+    const {
+      productId,
+      productName,
+      productSku,
+      category,
+      customerName,
+      phone,
+      email,
+      locality,
+      pinCode,
+      waterSource,
+      sourceChannel,
+      message,
+      quotedPriceInr,
+    } = req.body ?? {};
+
+    if (!customerName || !phone || !productName) {
+      return res.status(400).json({ error: 'Name, mobile number, and appliance model are required.' });
+    }
+
+    let userUid: string | null = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith('Bearer ')) {
+      try {
+        const decoded = await adminAuth.verifyIdToken(authHeader.split('Bearer ')[1]);
+        userUid = decoded.uid;
+      } catch {
+        userUid = null;
+      }
+    }
+
+    const inquiryCode = `JM-INQ-${Math.floor(3100 + Math.random() * 6800)}`;
+    const created = await createCustomerInquiryRecord({
+      inquiryCode,
+      userUid,
+      productId: productId ? String(productId).trim() : null,
+      productName: String(productName).trim().slice(0, 140),
+      productSku: productSku ? String(productSku).trim().slice(0, 40) : null,
+      category: String(category || 'RO Purifier').trim().slice(0, 40),
+      customerName: String(customerName).trim().slice(0, 80),
+      phone: String(phone).trim().slice(0, 24),
+      email: email ? String(email).trim().slice(0, 100) : null,
+      locality: String(locality || 'Maninagar, Ahmedabad').trim().slice(0, 100),
+      pinCode: String(pinCode || '380008').trim().slice(0, 12),
+      waterSource: waterSource ? String(waterSource).trim().slice(0, 40) : null,
+      sourceChannel: sourceChannel ? String(sourceChannel).trim().slice(0, 40) : 'Website Quote',
+      message: message ? String(message).trim().slice(0, 500) : null,
+      quotedPriceInr: typeof quotedPriceInr === 'number' ? Math.max(0, Math.round(quotedPriceInr)) : null,
+    });
+
+    res.status(201).json({
+      id: created.id,
+      inquiryCode: created.inquiryCode,
+      status: created.status,
+      createdAt: created.createdAt.toISOString(),
+    });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Unable to submit showroom inquiry.';
+    res.status(500).json({ error: msg });
+  }
+});
+
 // ==================== ADMIN OPERATIONS API ====================
 
 app.get('/api/admin/overview', requireAuth, requireAdmin, async (_req, res) => {
@@ -468,19 +620,53 @@ app.patch('/api/admin/bookings/:bookingId', requireAuth, requireAdmin, async (re
   }
 });
 
-// Create New Product directly from Admin
+// Create New Product directly from Admin (with full RO/Gas Geyser/Dispenser specs)
 app.post('/api/admin/products', requireAuth, requireAdmin, async (req, res) => {
   try {
     const {
       name,
       sku,
+      brand,
+      modelNumber,
+      badgeLabel,
       category,
       subCategory,
       artwork,
       imageUrl,
       warranty,
+      warrantyMonths,
+      componentWarranty,
       certification,
       hsnCode,
+      dealerCostInr,
+      installationFeeInr,
+      amcAnnualFeeInr,
+      mountingType,
+      bodyMaterial,
+      colorFinish,
+      dimensionsMm,
+      weightKg,
+      voltageRange,
+      powerWatts,
+      purificationTech,
+      purificationStages,
+      storageCapacityL,
+      maxInputTdsPpm,
+      suitableWaterSources,
+      waterRecoveryPct,
+      gasType,
+      heatExchangerMaterial,
+      ignitionType,
+      maxWaterPressureBar,
+      safetyFeatures,
+      dispensingTaps,
+      loadingType,
+      coolingType,
+      coolingCapacityLph,
+      heatingCapacityLph,
+      cabinetType,
+      childLock,
+      inTheBox,
       shortDesc,
       price,
       mrp,
@@ -510,16 +696,52 @@ app.post('/api/admin/products', requireAuth, requireAdmin, async (req, res) => {
     const created = await createCatalogProductRecord({
       productId,
       sku: String(sku).trim().toUpperCase(),
+      brand: brand ? String(brand).trim() : 'Janki PureFlow',
+      modelNumber: modelNumber ? String(modelNumber).trim() : String(sku).trim().toUpperCase(),
+      badgeLabel: badgeLabel ? String(badgeLabel).trim() : null,
       name: String(name).trim(),
       category: String(category).trim(),
       subCategory: String(subCategory || category).trim(),
       artwork: String(artwork || 'wall-mount').trim(),
       imageUrl: safeImage,
+      galleryUrls: sanitizeGalleryUrls(req.body?.galleryUrls, safeImage),
       warranty: String(warranty || '1 Yr On-Site Warranty').trim(),
-      certification: String(certification || 'ISO 9001 Certified').trim(),
+      warrantyMonths: typeof warrantyMonths === 'number' ? Math.max(3, Math.round(warrantyMonths)) : 12,
+      componentWarranty: componentWarranty ? String(componentWarranty).trim() : null,
+      certification: String(certification || 'ISO 9001 / ISI Certified').trim(),
       hsnCode: String(
         hsnCode || (category === 'Gas Geyser' ? '8419' : category === 'Dispenser' ? '8418' : '8421')
       ).trim(),
+      dealerCostInr: typeof dealerCostInr === 'number' ? Math.max(0, Math.round(dealerCostInr)) : null,
+      installationFeeInr: typeof installationFeeInr === 'number' ? Math.max(0, Math.round(installationFeeInr)) : 0,
+      amcAnnualFeeInr: typeof amcAnnualFeeInr === 'number' ? Math.max(0, Math.round(amcAnnualFeeInr)) : 1999,
+      mountingType: mountingType ? String(mountingType).trim() : null,
+      bodyMaterial: bodyMaterial ? String(bodyMaterial).trim() : null,
+      colorFinish: colorFinish ? String(colorFinish).trim() : null,
+      dimensionsMm: dimensionsMm ? String(dimensionsMm).trim() : null,
+      weightKg: weightKg ? String(weightKg).trim() : null,
+      voltageRange: voltageRange ? String(voltageRange).trim() : null,
+      powerWatts: typeof powerWatts === 'number' ? Math.max(0, Math.round(powerWatts)) : null,
+      purificationTech: purificationTech ? String(purificationTech).trim() : null,
+      purificationStages: typeof purificationStages === 'number' ? Math.max(1, Math.round(purificationStages)) : null,
+      storageCapacityL: storageCapacityL ? String(storageCapacityL).trim() : null,
+      flowRateLabel: flowLabel ? String(flowLabel).trim() : null,
+      maxInputTdsPpm: typeof maxInputTdsPpm === 'number' ? Math.max(0, Math.round(maxInputTdsPpm)) : null,
+      suitableWaterSources: suitableWaterSources ? String(suitableWaterSources).trim() : null,
+      waterRecoveryPct: typeof waterRecoveryPct === 'number' ? Math.min(100, Math.max(0, Math.round(waterRecoveryPct))) : null,
+      gasType: gasType ? String(gasType).trim() : null,
+      heatExchangerMaterial: heatExchangerMaterial ? String(heatExchangerMaterial).trim() : null,
+      ignitionType: ignitionType ? String(ignitionType).trim() : null,
+      maxWaterPressureBar: maxWaterPressureBar ? String(maxWaterPressureBar).trim() : null,
+      safetyFeatures: Array.isArray(safetyFeatures) ? safetyFeatures.map((s: unknown) => String(s)) : null,
+      dispensingTaps: dispensingTaps ? String(dispensingTaps).trim() : null,
+      loadingType: loadingType ? String(loadingType).trim() : null,
+      coolingType: coolingType ? String(coolingType).trim() : null,
+      coolingCapacityLph: coolingCapacityLph ? String(coolingCapacityLph).trim() : null,
+      heatingCapacityLph: heatingCapacityLph ? String(heatingCapacityLph).trim() : null,
+      cabinetType: cabinetType ? String(cabinetType).trim() : null,
+      childLock: Boolean(childLock),
+      inTheBox: Array.isArray(inTheBox) ? inTheBox.map((s: unknown) => String(s)) : null,
       shortDesc: String(
         shortDesc || `${name} supplied and installed by Janki Marketing, Maninagar, Ahmedabad.`
       ).trim(),
@@ -539,6 +761,7 @@ app.post('/api/admin/products', requireAuth, requireAdmin, async (req, res) => {
     res.status(201).json({
       productId: created.productId,
       sku: created.sku,
+      brand: created.brand,
       name: created.name,
       category: created.category,
       price: created.price,
@@ -573,12 +796,31 @@ app.delete('/api/admin/products/:productId', requireAuth, requireAdmin, async (r
 app.patch('/api/admin/inventory/:productId', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { productId } = req.params;
-    const { price, mrp, stockCount, inStock } = req.body ?? {};
+    const { price, mrp, stockCount, inStock, imageUrl, galleryUrls } = req.body ?? {};
+
+    let safeImageUrl: string | undefined;
+    if (typeof imageUrl === 'string' && imageUrl.trim()) {
+      if (!isSafeImageUrl(imageUrl)) {
+        return res.status(400).json({ error: 'Invalid photo format or URL. Please upload JPG, PNG, WebP or a valid https:// URL.' });
+      }
+      safeImageUrl = imageUrl.trim();
+    }
+
+    let safeGalleryUrls: string[] | undefined;
+    if (Array.isArray(galleryUrls)) {
+      safeGalleryUrls = sanitizeGalleryUrls(galleryUrls, safeImageUrl);
+      if (!safeImageUrl && safeGalleryUrls.length > 0) {
+        safeImageUrl = safeGalleryUrls[0];
+      }
+    }
+
     const updated = await updateCatalogInventoryItem(productId, {
       price: typeof price === 'number' ? price : undefined,
       mrp: typeof mrp === 'number' ? mrp : undefined,
       stockCount: typeof stockCount === 'number' ? stockCount : undefined,
       inStock: typeof inStock === 'boolean' ? inStock : undefined,
+      imageUrl: safeImageUrl,
+      galleryUrls: safeGalleryUrls,
     });
     if (!updated) {
       return res.status(404).json({ error: 'Inventory item not found.' });
@@ -589,6 +831,8 @@ app.patch('/api/admin/inventory/:productId', requireAuth, requireAdmin, async (r
       mrp: updated.mrp,
       stockCount: updated.stockCount,
       inStock: updated.inStock,
+      imageUrl: updated.imageUrl,
+      galleryUrls: updated.galleryUrls ?? [],
       updatedAt: updated.updatedAt.toISOString(),
     });
   } catch (error: unknown) {
@@ -756,6 +1000,100 @@ app.delete('/api/admin/alerts/:id', requireAuth, requireAdmin, async (req, res) 
     res.json({ deleted: true });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'Unable to remove alert.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Admin Showroom Inquiries CRM
+app.patch('/api/admin/inquiries/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { status, quotedPriceInr, assignedTo, followUpDate, notes } = req.body ?? {};
+    const updated = await updateCustomerInquiryRecord(id, {
+      status: status !== undefined ? String(status) : undefined,
+      quotedPriceInr:
+        typeof quotedPriceInr === 'number' ? Math.max(0, Math.round(quotedPriceInr)) : undefined,
+      assignedTo: assignedTo !== undefined ? (assignedTo ? String(assignedTo) : null) : undefined,
+      followUpDate: followUpDate !== undefined ? (followUpDate ? String(followUpDate) : null) : undefined,
+      notes: notes !== undefined ? (notes ? String(notes) : null) : undefined,
+    });
+    if (!updated) {
+      return res.status(404).json({ error: 'Inquiry not found.' });
+    }
+    res.json({ ...updated, createdAt: updated.createdAt.toISOString() });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Unable to update inquiry.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+app.delete('/api/admin/inquiries/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await deleteCustomerInquiryRecord(id);
+    res.json({ deleted: true });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Unable to delete inquiry.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Admin Appliance Serial & Warranty Registry
+app.post('/api/admin/warranties', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const {
+      customerName,
+      phone,
+      email,
+      productId,
+      productName,
+      brand,
+      serialNumber,
+      invoiceNumber,
+      purchaseDate,
+      warrantyExpiryDate,
+      extendedWarrantyMonths,
+      notes,
+    } = req.body ?? {};
+
+    if (!customerName || !phone || !productName || !serialNumber || !purchaseDate || !warrantyExpiryDate) {
+      return res.status(400).json({
+        error: 'Customer name, phone, appliance name, serial number, and warranty dates are required.',
+      });
+    }
+
+    const registrationCode = `JM-WRN-${new Date().getFullYear()}-${Math.floor(200 + Math.random() * 799)}`;
+    const created = await createWarrantyRegistrationRecord({
+      registrationCode,
+      customerName: String(customerName).trim(),
+      phone: String(phone).trim(),
+      email: email ? String(email).trim() : null,
+      productId: productId ? String(productId).trim() : null,
+      productName: String(productName).trim(),
+      brand: String(brand || 'Janki PureFlow').trim(),
+      serialNumber: String(serialNumber).trim().toUpperCase(),
+      invoiceNumber: invoiceNumber ? String(invoiceNumber).trim().toUpperCase() : null,
+      purchaseDate: String(purchaseDate),
+      warrantyExpiryDate: String(warrantyExpiryDate),
+      extendedWarrantyMonths:
+        typeof extendedWarrantyMonths === 'number' ? Math.max(0, Math.round(extendedWarrantyMonths)) : 0,
+      notes: notes ? String(notes).trim() : null,
+    });
+
+    res.status(201).json({ ...created, createdAt: created.createdAt.toISOString() });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Unable to register warranty.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+app.delete('/api/admin/warranties/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await deleteWarrantyRegistrationRecord(id);
+    res.json({ deleted: true });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Unable to delete warranty registration.';
     res.status(500).json({ error: msg });
   }
 });
