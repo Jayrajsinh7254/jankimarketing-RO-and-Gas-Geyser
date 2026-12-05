@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Gujarati", ui-sans-serif, system-ui, sans-serif;
+  --font-tech: "Space Grotesk", "Noto Sans Gujarati", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #f4f9fd;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f9fcff;
+  --color-surface-aqua: #eaf4fc;
+  --color-border-aquatic: #d6e6f5;
+  --color-navy: #0a2540;
+  --color-navy-muted: #404754;
+  --color-azure: #005baf;
+  --color-azure-bright: #0088ff;
+  --color-azure-hover: #004d94;
+  --color-cyan-aqua: #00c2ff;
+  --color-purity-emerald: #00a86b;
+  --color-alert-amber: #f59e0b;
+  --color-alert-crimson: #e11d48;
+}
+
+@layer base {
+  html {
+    background-color: #f4f9fd;
+    color: #0a2540;
+    font-family: "Plus Jakarta Sans", "Noto Sans Gujarati", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #f4f9fd;
+    color: #0a2540;
+    overflow-x: hidden;
+  }
+}
+
+.font-tech {
+  font-family: "Space Grotesk", "Noto Sans Gujarati", ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-aquatic {
+  background-color: #ffffff;
+  border: 1px solid #d6e6f5;
+  box-shadow: 0 4px 16px -2px rgba(10, 37, 64, 0.04);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card-aquatic-interactive:hover {
+  transform: translateY(-2px);
+  border-color: #0088ff;
+  box-shadow: 0 12px 28px -4px rgba(0, 136, 255, 0.08);
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-aquatic,
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0a2540 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.printing-sheet > #root > *:not(.print-sheet-portal) {
+    display: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet-content {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}

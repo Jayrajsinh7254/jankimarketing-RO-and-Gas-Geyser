@@ -1,0 +1,6 @@
+{
+  "name": "Pure Flow Commerce",
+  "description": "Clinical-grade water purification systems, alkaline ionizers, technical comparison matrix, and home filtration servicing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
